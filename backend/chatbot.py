@@ -272,7 +272,7 @@ def ask_chatbot(question: str, db: Session, history=None) -> dict:
         search_text,
         db,
         top_k=top_k,
-        max_distance=0.6,
+        max_distance=0.78,
         price_filter=price_filter
     )
 

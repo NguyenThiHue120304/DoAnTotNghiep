@@ -45,32 +45,15 @@ def get_user_vector(user_id: int, db: Session):
     return np.average(vectors, axis=0, weights=weights).tolist()
 
 
-def get_popular_products(db: Session, exclude_ids=None, top_k=8):
-    """Cold start: user chưa có lịch sử -> gợi ý theo sản phẩm bán chạy nhất toàn hệ thống"""
-    exclude_ids = exclude_ids or []
-    query = (
-        db.query(models.Product, func.coalesce(func.sum(models.OrderItem.quantity), 0).label("sold"))
-        .outerjoin(models.OrderItem, models.OrderItem.product_id == models.Product.id)
-        .group_by(models.Product.id)
-        .order_by(func.coalesce(func.sum(models.OrderItem.quantity), 0).desc())
-    )
-    if exclude_ids:
-        query = query.filter(models.Product.id.notin_(exclude_ids))
-    return [product for product, sold in query.limit(top_k).all()]
-
-
-def get_newest_products(db: Session, exclude_ids=None, top_k=8):
-    """Phương án cuối cùng khi catalog quá nhỏ: gợi ý sản phẩm mới nhất, kể cả đã mua trước đó
-    (hợp lý với ngành thời trang - khách có thể muốn mua lại món đã thích)"""
-    exclude_ids = exclude_ids or []
-    query = db.query(models.Product).filter(models.Product.stock > 0)
-    if exclude_ids:
-        query = query.filter(models.Product.id.notin_(exclude_ids))
-    return query.order_by(models.Product.created_at.desc()).limit(top_k).all()
-
-
 def get_personalized_recommendations(user_id: int, db: Session, top_k: int = 8):
+    """
+    Chỉ trả về sản phẩm gợi ý cá nhân hóa khi người dùng đã có lịch sử tương tác (xem hoặc mua).
+    Nếu là tài khoản mới chưa có dữ liệu hành vi (cold-start) -> trả về danh sách rỗng [].
+    """
     user_vector = get_user_vector(user_id, db)
+
+    if user_vector is None:
+        return []
 
     purchased_ids = [
         row[0] for row in
@@ -81,25 +64,28 @@ def get_personalized_recommendations(user_id: int, db: Session, top_k: int = 8):
         .all()
     ]
 
-    if user_vector is None:
-        results = get_popular_products(db, exclude_ids=purchased_ids, top_k=top_k)
-    else:
-        query = (
+    query = (
+        db.query(models.Product)
+        .filter(models.Product.embedding.isnot(None))
+        .filter(models.Product.stock > 0)
+    )
+    if purchased_ids:
+        query = query.filter(models.Product.id.notin_(purchased_ids))
+
+    results = (
+        query.order_by(models.Product.embedding.cosine_distance(user_vector))
+        .limit(top_k)
+        .all()
+    )
+
+    if not results:
+        results = (
             db.query(models.Product)
             .filter(models.Product.embedding.isnot(None))
             .filter(models.Product.stock > 0)
+            .order_by(models.Product.embedding.cosine_distance(user_vector))
+            .limit(top_k)
+            .all()
         )
-        if purchased_ids:
-            query = query.filter(models.Product.id.notin_(purchased_ids))
-
-        results = query.order_by(models.Product.embedding.cosine_distance(user_vector)).limit(top_k).all()
-
-        if len(results) < top_k:
-            existing_ids = [p.id for p in results] + purchased_ids
-            results.extend(get_popular_products(db, exclude_ids=existing_ids, top_k=top_k - len(results)))
-
-    # Fallback cuối: nếu vẫn trống hoàn toàn (catalog quá nhỏ / đã mua hết) -> hiện sản phẩm mới nhất, kể cả đã mua
-    if not results:
-        results = get_newest_products(db, top_k=top_k)
 
     return results

@@ -1,5 +1,19 @@
-import { Bot, Send, Trash2, User, UserCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    Bot,
+    CheckCircle2,
+    Clock,
+    Headphones,
+    MessageCircle,
+    RotateCw,
+    Search,
+    Send,
+    Sparkles,
+    Trash2,
+    User,
+    UserCheck,
+    Wifi
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteLiveChat, getLiveChats } from './api';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
@@ -9,8 +23,10 @@ function AdminChat() {
     const [sessions, setSessions] = useState([]);
     const [activeSession, setActiveSession] = useState(null);
     const [input, setInput] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [isConnected, setIsConnected] = useState(false);
     const ws = useRef(null);
     const scrollRef = useRef(null);
     const activeSessionIdRef = useRef(null);
@@ -27,7 +43,6 @@ function AdminChat() {
                 if (prev) {
                     return data.find(s => s.id === prev.id) || null;
                 }
-
                 return data[0] || null;
             });
         } catch (err) {
@@ -47,6 +62,10 @@ function AdminChat() {
 
         const socket = new WebSocket(`${WS_BASE_URL}/ws/chat/admin`);
         ws.current = socket;
+
+        socket.onopen = () => {
+            setIsConnected(true);
+        };
 
         socket.onmessage = async (event) => {
             try {
@@ -77,28 +96,26 @@ function AdminChat() {
 
         socket.onerror = (event) => {
             console.error('Admin chat WebSocket error:', event);
-            setError('WebSocket admin đang lỗi. Danh sách vẫn được đồng bộ định kỳ.');
+            setIsConnected(false);
+            setError('Mất kết nối WebSocket. Hệ thống đang sử dụng kênh đồng bộ định kỳ.');
         };
 
         socket.onclose = () => {
+            setIsConnected(false);
             console.warn('Admin chat WebSocket đã đóng.');
         };
 
-        // WebSocket là kênh realtime chính; polling là fallback để không mất tin
-        // nếu trình duyệt/backend vừa reconnect.
         const interval = setInterval(() => {
             loadSessions();
         }, 5000);
 
         return () => {
             clearInterval(interval);
-
             try {
                 socket.close();
             } catch {
                 // ignore
             }
-
             if (ws.current === socket) {
                 ws.current = null;
             }
@@ -115,7 +132,6 @@ function AdminChat() {
         e.preventDefault();
 
         const text = input.trim();
-
         if (
             !text ||
             !activeSession ||
@@ -132,8 +148,6 @@ function AdminChat() {
             })
         );
 
-        // Không append local tại đây vì backend broadcast lại new_message.
-        // Append local + server echo sẽ tạo tin nhắn trùng.
         setInput('');
     };
 
@@ -157,17 +171,15 @@ function AdminChat() {
     const handleDelete = async (e, id) => {
         e.stopPropagation();
 
-        if (!window.confirm('Xóa cuộc trò chuyện này?')) {
+        if (!window.confirm('Xóa cuộc trò chuyện này khỏi danh sách?')) {
             return;
         }
 
         try {
             await deleteLiveChat(id);
-
             if (activeSessionIdRef.current === id) {
                 setActiveSession(null);
             }
-
             await loadSessions();
         } catch (err) {
             console.error('Xóa chat thất bại:', err);
@@ -175,128 +187,193 @@ function AdminChat() {
         }
     };
 
+    // Filter sessions by search query
+    const filteredSessions = useMemo(() => {
+        if (!searchQuery.trim()) return sessions;
+        const q = searchQuery.toLowerCase();
+        return sessions.filter(s =>
+            (s.customer_name || '').toLowerCase().includes(q) ||
+            (s.id || '').toLowerCase().includes(q)
+        );
+    }, [sessions, searchQuery]);
+
+    // Count stats
+    const waitingCount = sessions.filter(s => s.status === 'waiting').length;
+
     return (
-        <div className="flex h-[calc(100vh-6rem)] bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="w-80 border-r border-slate-200 flex flex-col bg-slate-50">
+        <div className="flex h-[calc(100vh-6.5rem)] bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            {/* Left Sidebar: Session List */}
+            <div className="w-80 sm:w-96 border-r border-slate-200 flex flex-col bg-slate-50/50">
+                {/* Header */}
                 <div className="p-4 border-b border-slate-200 bg-white">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h2 className="font-bold text-slate-800">
-                                Khách hàng cần hỗ trợ
-                            </h2>
-                            <p className="text-xs text-slate-400 mt-1">
-                                WebSocket realtime
-                            </p>
+                    <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <h2 className="font-bold text-slate-900 text-base">Hộp thoại hỗ trợ</h2>
+                            {waitingCount > 0 && (
+                                <span className="bg-amber-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full animate-bounce">
+                                    {waitingCount}
+                                </span>
+                            )}
                         </div>
 
-                        <button
-                            onClick={loadSessions}
-                            className="text-xs px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50"
-                        >
-                            Làm mới
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                            <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                                    isConnected
+                                        ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                        : 'bg-slate-100 text-slate-500'
+                                }`}
+                                title={isConnected ? 'WebSocket kết nối ổn định' : 'Mất kết nối realtime'}
+                            >
+                                <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
+                                {isConnected ? 'Realtime' : 'Offline'}
+                            </span>
+
+                            <button
+                                onClick={loadSessions}
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                                title="Tải lại danh sách"
+                            >
+                                <RotateCw size={15} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Search bar */}
+                    <div className="relative">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            placeholder="Tìm khách hàng hoặc mã phiên..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-cyan-500 focus:bg-white transition-colors"
+                        />
                     </div>
 
                     {error && (
-                        <p className="mt-2 text-xs text-red-500">
+                        <p className="mt-2 text-xs text-rose-500 font-medium">
                             {error}
                         </p>
                     )}
                 </div>
 
-                <div className="flex-1 overflow-y-auto">
+                {/* Session items list */}
+                <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
                     {loading ? (
-                        <p className="p-4 text-sm text-slate-400 text-center">
-                            Đang tải...
-                        </p>
-                    ) : sessions.length === 0 ? (
-                        <p className="p-4 text-sm text-slate-400 text-center">
-                            Chưa có phiên chat nào.
-                        </p>
+                        <div className="p-8 text-center space-y-2">
+                            <div className="w-6 h-6 border-2 border-slate-200 border-t-cyan-500 rounded-full animate-spin mx-auto"></div>
+                            <p className="text-xs text-slate-400 font-medium">Đang tải danh sách...</p>
+                        </div>
+                    ) : filteredSessions.length === 0 ? (
+                        <div className="p-8 text-center text-slate-400 text-xs">
+                            {searchQuery ? 'Không tìm thấy phiên chat phù hợp.' : 'Chưa có cuộc trò chuyện nào.'}
+                        </div>
                     ) : (
-                        sessions.map(s => (
-                            <div
-                                key={s.id}
-                                onClick={() => setActiveSession(s)}
-                                className={`p-4 cursor-pointer border-b border-slate-100 flex items-start gap-3 transition-colors ${
-                                    activeSession?.id === s.id
-                                        ? 'bg-indigo-50 border-l-4 border-l-indigo-600'
-                                        : 'hover:bg-white'
-                                }`}
-                            >
-                                <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
-                                    <User size={20} />
-                                </div>
+                        filteredSessions.map(s => {
+                            const isSelected = activeSession?.id === s.id;
+                            const isWaiting = s.status === 'waiting';
+                            const isBot = s.status === 'bot';
+                            const lastMsg = s.messages?.[s.messages.length - 1];
 
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2 mb-1">
-                                        <p className="font-medium text-slate-800 truncate text-sm">
-                                            {s.customer_name}
-                                        </p>
-
-                                        <span
-                                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
-                                                s.status === 'waiting'
-                                                    ? 'bg-amber-100 text-amber-600'
-                                                    : s.status === 'bot'
-                                                        ? 'bg-slate-200 text-slate-600'
-                                                        : 'bg-emerald-100 text-emerald-600'
-                                            }`}
-                                        >
-                                            {s.status === 'waiting'
-                                                ? 'Cần Admin'
-                                                : s.status === 'bot'
-                                                    ? 'Chat với Bot'
-                                                    : 'Admin'}
-                                        </span>
+                            return (
+                                <div
+                                    key={s.id}
+                                    onClick={() => setActiveSession(s)}
+                                    className={`p-3.5 cursor-pointer flex items-start gap-3 transition-all relative ${
+                                        isSelected
+                                            ? 'bg-white shadow-sm border-l-4 border-l-[#2DD4BF]'
+                                            : 'hover:bg-white/80'
+                                    }`}
+                                >
+                                    {/* Avatar */}
+                                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm flex-shrink-0 ${
+                                        isSelected
+                                            ? 'bg-ink text-white'
+                                            : isWaiting
+                                                ? 'bg-amber-100 text-amber-700'
+                                                : 'bg-slate-200 text-slate-700'
+                                    }`}>
+                                        {(s.customer_name || 'U').charAt(0).toUpperCase()}
                                     </div>
 
-                                    <p className="text-xs text-slate-500 truncate">
-                                        {s.messages?.[s.messages.length - 1]?.text ||
-                                            'Chưa có tin nhắn'}
-                                    </p>
-                                </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center justify-between gap-1 mb-1">
+                                            <p className="font-bold text-slate-900 truncate text-xs">
+                                                {s.customer_name || 'Khách vãng lai'}
+                                            </p>
 
-                                <button
-                                    onClick={(e) => handleDelete(e, s.id)}
-                                    className="text-slate-400 hover:text-red-500 flex-shrink-0"
-                                    title="Xóa cuộc trò chuyện"
-                                >
-                                    <Trash2 size={16} />
-                                </button>
-                            </div>
-                        ))
+                                            <span
+                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                                                    isWaiting
+                                                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                        : isBot
+                                                            ? 'bg-slate-100 text-slate-600'
+                                                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                }`}
+                                            >
+                                                {isWaiting ? 'Cần Admin' : isBot ? 'Chat Bot' : 'Admin'}
+                                            </span>
+                                        </div>
+
+                                        <p className="text-xs text-slate-500 truncate">
+                                            {lastMsg?.text || 'Bắt đầu cuộc trò chuyện'}
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        onClick={(e) => handleDelete(e, s.id)}
+                                        className="text-slate-300 hover:text-rose-500 p-1 rounded-lg hover:bg-slate-100 transition-colors flex-shrink-0"
+                                        title="Xóa cuộc trò chuyện"
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                </div>
+                            );
+                        })
                     )}
                 </div>
             </div>
 
+            {/* Right Panel: Chat Thread */}
             {activeSession ? (
                 <div className="flex-1 flex flex-col bg-white">
-                    <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-indigo-600 text-white">
-                        <div className="min-w-0">
-                            <h2 className="font-bold truncate">
-                                Đang chat với: {activeSession.customer_name}
-                            </h2>
-
-                            <p className="text-xs text-indigo-200 mt-1 truncate">
-                                ID: {activeSession.id}
-                            </p>
+                    {/* Active Session Header */}
+                    <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-2xl bg-ink text-white flex items-center justify-center font-bold text-base flex-shrink-0">
+                                {(activeSession.customer_name || 'K').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                    <h2 className="font-bold text-slate-900 text-base truncate">
+                                        {activeSession.customer_name}
+                                    </h2>
+                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                        #{activeSession.id?.slice(0, 8)}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    Trạng thái: {activeSession.status === 'waiting' ? 'Đang đợi nhân viên' : activeSession.status === 'bot' ? 'Đang trò chuyện với LUMÉ Bot' : 'Đã tiếp nhận bởi Admin'}
+                                </p>
+                            </div>
                         </div>
 
                         {activeSession.status === 'waiting' && (
                             <button
                                 onClick={handleTakeChat}
-                                className="ml-3 flex items-center gap-2 px-3 py-2 rounded-xl bg-white text-indigo-700 text-xs font-semibold hover:bg-indigo-50"
+                                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-ink text-white hover:bg-slate-800 text-xs font-bold transition-all shadow-sm"
                             >
-                                <UserCheck size={15} />
-                                Tiếp nhận
+                                <UserCheck size={16} className="text-[#2DD4BF]" />
+                                Tiếp nhận ngay
                             </button>
                         )}
                     </div>
 
+                    {/* Chat Messages */}
                     <div
                         ref={scrollRef}
-                        className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50"
+                        className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/60"
                     >
                         {(activeSession.messages || []).map((msg, i) => {
                             const isAdmin = msg.sender === 'admin';
@@ -315,42 +392,43 @@ function AdminChat() {
                                     }`}
                                 >
                                     <div
-                                        className={`max-w-[70%] rounded-2xl px-4 py-3 text-sm shadow-sm ${
+                                        className={`max-w-[75%] rounded-2xl px-4 py-3 text-sm shadow-sm ${
                                             isAdmin
-                                                ? 'bg-indigo-600 text-white rounded-tr-none'
+                                                ? 'bg-ink text-white rounded-tr-none'
                                                 : isSystem
-                                                    ? 'bg-amber-100 text-amber-800 text-xs text-center'
+                                                    ? 'bg-amber-50 text-amber-800 text-xs text-center border border-amber-200'
                                                     : isBot
-                                                        ? 'bg-amber-50 text-amber-900 border border-amber-200 rounded-tl-none'
-                                                        : 'bg-white text-slate-800 border border-slate-200 rounded-tl-none'
+                                                        ? 'bg-cyan-50/70 text-slate-900 border border-cyan-100 rounded-tl-none'
+                                                        : 'bg-white text-slate-800 border border-slate-200/90 rounded-tl-none'
                                         }`}
                                     >
+                                        {/* Sender Label */}
                                         {isBot && (
-                                            <div className="flex items-center gap-1 text-[10px] font-bold text-amber-500 mb-1 uppercase">
-                                                <Bot size={12} />
-                                                AI BOT
+                                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-cyan-700 mb-1.5 uppercase tracking-wider">
+                                                <Sparkles size={12} className="text-[#0E9AA0]" />
+                                                LUMÉ AI Concierge
                                             </div>
                                         )}
 
                                         {isAdmin && (
-                                            <div className="text-[10px] font-bold text-white/70 mb-1 uppercase">
-                                                ADMIN
+                                            <div className="text-[11px] font-bold text-cyan-300 mb-1 uppercase tracking-wider">
+                                                Quản trị viên (Bạn)
                                             </div>
                                         )}
 
                                         {!isBot && !isAdmin && !isSystem && (
-                                            <div className="text-[10px] font-bold text-slate-400 mb-1 uppercase">
-                                                KHÁCH HÀNG
+                                            <div className="text-[11px] font-bold text-slate-400 mb-1 uppercase tracking-wider">
+                                                {activeSession.customer_name || 'Khách hàng'}
                                             </div>
                                         )}
 
                                         {isSystem && (
-                                            <div className="text-[10px] font-bold text-amber-600 mb-1 uppercase">
-                                                HỆ THỐNG
+                                            <div className="text-[10px] font-bold text-amber-600 mb-0.5 uppercase tracking-wider">
+                                                Thông báo hệ thống
                                             </div>
                                         )}
 
-                                        <p className="whitespace-pre-wrap">
+                                        <p className="whitespace-pre-wrap leading-relaxed">
                                             {msg.text}
                                         </p>
                                     </div>
@@ -359,9 +437,10 @@ function AdminChat() {
                         })}
                     </div>
 
+                    {/* Input Bar */}
                     <form
                         onSubmit={handleSend}
-                        className="p-4 border-t border-slate-200 bg-white flex gap-3"
+                        className="p-4 border-t border-slate-200 bg-white flex items-center gap-3"
                     >
                         <input
                             type="text"
@@ -369,24 +448,31 @@ function AdminChat() {
                             onChange={e => setInput(e.target.value)}
                             placeholder={
                                 activeSession.status === 'bot'
-                                    ? 'Bạn có thể chủ động trả lời để tiếp nhận chat...'
-                                    : 'Nhập câu trả lời...'
+                                    ? 'Nhập tin nhắn để tiếp nhận và phản hồi khách hàng...'
+                                    : 'Nhập câu trả lời hỗ trợ...'
                             }
-                            className="flex-1 px-4 py-2.5 rounded-full border border-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                            className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all placeholder:text-slate-400"
                         />
 
                         <button
                             type="submit"
                             disabled={!input.trim()}
-                            className="w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-50"
+                            className="w-11 h-11 rounded-xl bg-ink text-white flex items-center justify-center hover:bg-slate-800 disabled:opacity-40 transition-colors shadow-sm"
+                            title="Gửi tin nhắn"
                         >
-                            <Send size={18} className="ml-[-2px]" />
+                            <Send size={18} className="text-[#2DD4BF] ml-[-2px]" />
                         </button>
                     </form>
                 </div>
             ) : (
-                <div className="flex-1 flex items-center justify-center bg-slate-50 text-slate-400">
-                    <p>Chọn một phiên chat để xem toàn bộ cuộc trò chuyện</p>
+                <div className="flex-1 flex flex-col items-center justify-center bg-slate-50/50 text-slate-400 p-8">
+                    <div className="w-16 h-16 rounded-3xl bg-slate-100 flex items-center justify-center text-slate-400 mb-4 border border-slate-200">
+                        <MessageCircle size={32} />
+                    </div>
+                    <p className="font-bold text-slate-700 text-base">Chưa chọn phiên trò chuyện</p>
+                    <p className="text-xs text-slate-400 mt-1 max-w-sm text-center">
+                        Chọn một cuộc hội thoại từ danh sách bên trái để theo dõi hoặc trực tiếp tư vấn khách hàng.
+                    </p>
                 </div>
             )}
         </div>

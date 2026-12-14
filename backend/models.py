@@ -18,6 +18,9 @@ class User(Base):
     is_active = Column("trangThaiTaiKhoan", Boolean, default=True)
     lock_reason = Column("lyDoKhoa", String, nullable=True)
     created_at = Column("ngayTao", DateTime, default=datetime.datetime.utcnow)
+    phone = Column("soDienThoai", String, nullable=True)
+    address = Column("diaChi", String, nullable=True)
+    avatar = Column("anhDaiDien", String, nullable=True)
     @property
     def provider(self):
         return getattr(self, "_provider", "local")
@@ -164,6 +167,9 @@ class Order(Base):
     shipping_fee = Column("phiVanChuyen", Float, default=0)
     grand_total = Column("tongThanhToan", Float, default=0)
     address = Column("diaChi", String, nullable=True)
+    payment_method = Column("phuongThucThanhToan", String, default="COD", nullable=False)
+    payment_status = Column("trangThaiThanhToan", String, default="UNPAID", nullable=False)
+    transaction_code = Column("maGiaoDich", String, nullable=True)
     updated_at = Column("ngayCapNhat", DateTime, nullable=True, onupdate=datetime.datetime.utcnow)
 
     user = relationship("User", back_populates="orders")
@@ -192,6 +198,7 @@ class Review(Base):
     id = Column("maDanhGia", Integer, primary_key=True, index=True)
     product_id = Column("maSanPham", Integer, ForeignKey('SANPHAM.maSanPham'), nullable=False)
     user_id = Column("maNguoiDung", Integer, ForeignKey('NGUOIDUNG.maNguoiDung'), nullable=False)
+    order_id = Column("maDonHang", Integer, ForeignKey('DONHANG.maDonHang'), nullable=True)
     rating = Column("soSao", Integer, nullable=False)
     comment = Column("binhLuan", Text, nullable=True)
     created_at = Column("ngayTao", DateTime, default=datetime.datetime.utcnow)
@@ -199,6 +206,7 @@ class Review(Base):
 
     product = relationship("Product", back_populates="reviews")
     user = relationship("User", back_populates="reviews")
+    order = relationship("Order")
 
 
 class ViewHistory(Base):

@@ -6,6 +6,7 @@ import Register from './features/auth/Register'
 import Cart from './features/cart/Cart'
 import Home from './features/home/Home'
 import Checkout from './features/orders/Checkout'
+import MockPayment from './features/orders/MockPayment'
 import OrderDetail from './features/orders/OrderDetail'
 import OrderHistory from './features/orders/OrderHistory'
 import ProductDetail from './features/products/ProductDetail'
@@ -23,6 +24,7 @@ import AdminStats from './features/admin/AdminStats'
 import AdminUsers from './features/admin/AdminUsers'
 import RequireAdmin from './features/admin/RequireAdmin'
 import Appeal from './features/auth/Appeal'
+import Profile from './features/auth/Profile'
 
 function App() {
   return (
@@ -35,8 +37,10 @@ function App() {
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/profile" element={<Profile />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/payment/:id" element={<MockPayment />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
           <Route path="/orders" element={<OrderHistory />} />
         </Route>

@@ -13,6 +13,7 @@ class ProductCreate(BaseModel):
 class ProductImageResponse(BaseModel):
     id: int
     image_url: str
+    is_main: bool = False
 
     class Config:
         from_attributes = True
@@ -73,9 +74,22 @@ class UserResponse(BaseModel):
     full_name: str
     email: str
     role: str
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    avatar: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+class UserProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    avatar: Optional[str] = None
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
 
 class Token(BaseModel):
     access_token: str
@@ -123,10 +137,20 @@ class OrderResponse(BaseModel):
     status: str
     total: float
     shipping_fee: float
+    grand_total: float = 0
+    address: Optional[str] = None
+    payment_method: str = "COD"
+    payment_status: str = "UNPAID"
+    transaction_code: Optional[str] = None
     items: list[OrderItemResponse] = []
 
     class Config:
         from_attributes = True
+
+
+class MockPaymentRequest(BaseModel):
+    status: str
+    transaction_code: Optional[str] = None
 
 class OrderStatusUpdate(BaseModel):
     status: str
@@ -153,6 +177,7 @@ class ChatResponse(BaseModel):
     
 class OrderCreate(BaseModel):
     item_ids: list[int]
+    payment_method: str = "COD"
 
 class ProductVariantCreate(BaseModel):
     color_name: str
@@ -239,3 +264,39 @@ class AdminStatsResponse(BaseModel):
     top_products: list[TopProduct]
     revenue_by_category: list[CategoryRevenue]
     chatbot: ChatbotStats
+
+
+class ReviewCreate(BaseModel):
+    rating: int
+    comment: Optional[str] = None
+
+
+class ReviewItemResponse(BaseModel):
+    id: int
+    product_id: int
+    user_id: int
+    user_name: str
+    user_avatar: Optional[str] = None
+    order_id: Optional[int] = None
+    rating: int
+    comment: Optional[str] = None
+    created_at: datetime.datetime
+    verified_purchase: bool = True
+
+    class Config:
+        from_attributes = True
+
+
+class ProductReviewsResponse(BaseModel):
+    average_rating: float
+    total_reviews: int
+    rating_breakdown: dict[int, int]
+    reviews: list[ReviewItemResponse]
+
+
+class ReviewEligibilityResponse(BaseModel):
+    can_review: bool
+    has_purchased_completed: bool
+    already_reviewed: bool
+    eligible_order_id: Optional[int] = None
+    reason: str

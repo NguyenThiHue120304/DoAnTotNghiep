@@ -3,7 +3,7 @@
 
 @theme {
   --color-ink: #1A1523;
-  --color-base: #FFFFFF;
+  --color-surface: #FFFFFF;
   --color-base-alt: #F7F3FB;
   --color-brand: #2EECF2;
   --color-brand-dark: #0E9AA0;
@@ -14,8 +14,27 @@
   --font-sans: "Inter", sans-serif;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   font-family: var(--font-sans);
   color: var(--color-ink);
-  background-color: var(--color-base);
+  background-color: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: #2EECF2;
+  color: #1A1523;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
